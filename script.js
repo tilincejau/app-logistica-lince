@@ -5,7 +5,7 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v33";
+const APP_BUILD = "v34";
 const SERVIDOR_MINIMO = "v38"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
@@ -1640,8 +1640,10 @@ function calcPainel(selPedido, filtro) {
     let esperado = ativos.length * semanasMes, pctMes = esperado ? Math.min(100, Math.round(totChk / esperado * 100)) : 0;
 
     // Consumo por veículo
-    const grupos = { todos: 'Todos', caminhoes: 'Caminhões', cavalos: 'Cavalos', utilitarios: 'Utilitários', outros: 'Outras' };
-    const doGrupo = p => (TOCOS.includes(p) || TRUCKS.includes(p)) ? 'caminhoes' : (CAVALOS.includes(p) ? 'cavalos' : (CARROS.includes(p) ? 'utilitarios' : (EMPILHADEIRAS.includes(p) ? '' : 'outros')));
+    // Consumo por veículo: só quem é ENTREGA ou PUXADA (aba Operacao); vendas/demais abastecem só de vez em quando
+    const grupos = { todos: 'Todos', entrega: 'Entrega', puxada: 'Puxada' };
+    if (!grupos[filtro]) { filtro = 'todos'; filtroGrupoGerente = 'todos'; }
+    const doGrupo = p => operacaoDe(p);
     let todasPlacas = [...new Set(ativos.concat(Object.keys(D.veiculos || {})))].sort(); // inclui placas que abasteceram e não estão no checklist
     let linhas = todasPlacas.filter(p => doGrupo(p)).map(p => {
         let v = D.veiculos[p] || {}, va = A.veiculos[p] || {};
