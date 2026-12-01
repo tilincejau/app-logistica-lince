@@ -5,8 +5,8 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v32";
-const SERVIDOR_MINIMO = "v36"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
+const APP_BUILD = "v33";
+const SERVIDOR_MINIMO = "v38"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
 const CARROS = ['CLW4E92', 'UGF2G86', 'FGX2A32'];
@@ -21,6 +21,7 @@ window.estoqueDiesel = 0; window.estoqueArla = 0; window.gastoMesGeral = 0;
 window.histAbast = { diesel: [], arla: [], cheg_diesel: [], cheg_arla: [] };
 window.documentos = {};
 window.apolices = [];
+window.operacao = {};
 window.estoquePecas = []; window.usuarioLogado = ""; window.listaMotoristas = [];
 window.moduloAtual = ""; window.historicoChecklist = [];
 
@@ -57,7 +58,7 @@ function salvarCacheLocal() {
             estoque_pecas: window.estoquePecas, motoristas: window.listaMotoristas, historico: window.historicoChecklist,
             gasto_mes_ant_geral: (window.resumoGerente || {}).gasto_mes_ant_geral, arla_mes_geral: (window.resumoGerente || {}).arla_mes_geral,
             media_frota_mes: (window.resumoGerente || {}).media_frota_mes, gerado_em: (window.resumoGerente || {}).gerado_em,
-            ultimos_checklists: window.ultimosChecklists || {}, planos: window.planos || {}, mensal: window.mensal || {}, documentos: window.documentos || {}, apolices: window.apolices || []
+            ultimos_checklists: window.ultimosChecklists || {}, planos: window.planos || {}, mensal: window.mensal || {}, documentos: window.documentos || {}, apolices: window.apolices || [], operacao: window.operacao || {}
         }));
     } catch (e) { console.warn("Cache local não salvo (sem espaço):", e); }
 }
@@ -304,6 +305,7 @@ function atualizarVariaveisGlobais(res) {
     window.mensal = res.mensal || window.mensal || {};
     window.documentos = res.documentos || window.documentos || {};
     window.apolices = res.apolices || window.apolices || [];
+    window.operacao = res.operacao || window.operacao || {};
     window.resumoGerente = { gasto_mes_ant_geral: res.gasto_mes_ant_geral || 0, arla_mes_geral: res.arla_mes_geral || 0, media_frota_mes: res.media_frota_mes || 0, gerado_em: res.gerado_em || "" };
 
     registrarCategoriasExtras();
@@ -1534,7 +1536,7 @@ function renderizarConsumoMesFicha(placa) {
     let M = window.mensal || {}, meses = Object.keys(M).sort().reverse().filter(m => M[m].veiculos && M[m].veiculos[placa]).slice(0, 6);
     let atual = chaveMesDe(new Date()); if (!meses.includes(atual)) meses.unshift(atual); meses = meses.slice(0, 6);
     let carro = CARROS.includes(placa), emp = EMPILHADEIRAS.includes(placa);
-    let lin = meses.map(m => { let v = (M[m] && M[m].veiculos && M[m].veiculos[placa]) || {}; let md = v.lp ? v.km / v.lp : 0, pct = v.litros && v.arla ? v.arla / v.litros * 100 : 0; return { m, v, md, pct }; });
+    let lin = meses.map(m => { let v = (M[m] && M[m].veiculos && M[m].veiculos[placa]) || {}; let md = mediaVeiculo(v), pct = v.litros && v.arla ? v.arla / v.litros * 100 : 0; v = Object.assign({}, v, { km: kmRodado(v) }); return { m, v, md, pct }; });
     let a = lin[0];
     const corPct = p => !p ? '' : (p < 2.5 || p > 7 ? 'color:#dc2626;font-weight:700' : 'color:#059669');
     alvo.innerHTML = `
@@ -1549,15 +1551,24 @@ function renderizarConsumoMesFicha(placa) {
 /* Painel: entrega x puxada */
 const PLACA_FORA_ENTREGA = ['UGF2G86'];
 function operacaoDe(p) {
+    let u = (window.operacao || {})[p]; // aba Operacao da planilha manda
+    if (u) return u === 'ENTREGA' ? 'entrega' : (u === 'PUXADA' ? 'puxada' : '');
     if (CAVALOS.includes(p) || (window.CARRETAS || []).includes(p)) return 'puxada';
     if (EMPILHADEIRAS.includes(p) || PLACA_FORA_ENTREGA.includes(p)) return '';
     if (TOCOS.includes(p) || TRUCKS.includes(p) || CARROS.includes(p)) return 'entrega';
     return '';
 }
+// KM rodado no mês = KM final - KM inicial (abastecimentos de diesel do mês); média = KM rodado ÷ litros
+function kmRodado(v) { if (!v) return 0; if (v.kmf !== undefined) return Math.max(0, (v.kmf || 0) - (v.kmi || 0)); return v.km || 0; }
+function mediaVeiculo(v) { if (!v) return 0; if (v.kmf !== undefined) { let k = kmRodado(v); return k && v.litros ? k / v.litros : 0; } return v.lp ? v.km / v.lp : 0; }
 function somaOperacao(X, op) {
-    let r = { litros: 0, arla: 0, km: 0, lp: 0 };
-    Object.entries((X && X.veiculos) || {}).forEach(([p, v]) => { if (operacaoDe(p) !== op) return; r.litros += v.litros || 0; r.arla += v.arla || 0; r.km += v.km || 0; r.lp += v.lp || 0; });
-    r.media = r.lp ? r.km / r.lp : 0; r.pct = r.litros && r.arla ? r.arla / r.litros * 100 : 0;
+    let r = { litros: 0, arla: 0, km: 0, lm: 0, placas: [] };
+    Object.entries((X && X.veiculos) || {}).forEach(([p, v]) => {
+        if (operacaoDe(p) !== op || !(v.litros || v.arla)) return;
+        r.placas.push(p); r.litros += v.litros || 0; r.arla += v.arla || 0;
+        let k = kmRodado(v); if (k > 0) { r.km += k; r.lm += v.kmf !== undefined ? (v.litros || 0) : (v.lp || 0); }
+    });
+    r.media = r.lm ? r.km / r.lm : 0; r.pct = r.litros && r.arla ? r.arla / r.litros * 100 : 0; r.placas.sort();
     return r;
 }
 let buscaPlacaGerente = '';
@@ -1629,14 +1640,16 @@ function calcPainel(selPedido, filtro) {
     let esperado = ativos.length * semanasMes, pctMes = esperado ? Math.min(100, Math.round(totChk / esperado * 100)) : 0;
 
     // Consumo por veículo
-    const grupos = { todos: 'Todos', caminhoes: 'Caminhões', cavalos: 'Cavalos', utilitarios: 'Utilitários' };
-    const doGrupo = p => (TOCOS.includes(p) || TRUCKS.includes(p)) ? 'caminhoes' : (CAVALOS.includes(p) ? 'cavalos' : (CARROS.includes(p) ? 'utilitarios' : ''));
-    let linhas = ativos.filter(p => doGrupo(p) && window.frota[p]).map(p => {
+    const grupos = { todos: 'Todos', caminhoes: 'Caminhões', cavalos: 'Cavalos', utilitarios: 'Utilitários', outros: 'Outras' };
+    const doGrupo = p => (TOCOS.includes(p) || TRUCKS.includes(p)) ? 'caminhoes' : (CAVALOS.includes(p) ? 'cavalos' : (CARROS.includes(p) ? 'utilitarios' : (EMPILHADEIRAS.includes(p) ? '' : 'outros')));
+    let todasPlacas = [...new Set(ativos.concat(Object.keys(D.veiculos || {})))].sort(); // inclui placas que abasteceram e não estão no checklist
+    let linhas = todasPlacas.filter(p => doGrupo(p)).map(p => {
         let v = D.veiculos[p] || {}, va = A.veiculos[p] || {};
-        let media = v.lp ? v.km / v.lp : 0, mediaA = va.lp ? va.km / va.lp : 0;
-        let comparavel = (v.n || 0) >= 3 && (va.n || 0) >= 3;
+        let media = mediaVeiculo(v), mediaA = mediaVeiculo(va);
+        let nd = x => x.nd !== undefined ? x.nd : (x.n || 0);
+        let comparavel = nd(v) >= 3 && nd(va) >= 3;
         let queda = comparavel && media && mediaA ? (media - mediaA) / mediaA : 0;
-        return { placa: p, grupo: doGrupo(p), tipo: (window.frota[p] || {}).tipo || '', media, mediaAnt: comparavel ? mediaA : 0, km: v.km || 0, litros: v.litros || 0, arla: v.arla || 0, queda };
+        return { placa: p, grupo: doGrupo(p), tipo: (window.frota[p] || {}).tipo || ((window.operacao || {})[p] ? 'Uso: ' + window.operacao[p] : ''), media, mediaAnt: comparavel ? mediaA : 0, km: kmRodado(v), litros: v.litros || 0, arla: v.arla || 0, queda };
     }).filter(l => (filtro === 'todos' || l.grupo === filtro) && (l.litros || l.km))
       .sort((a, b) => ((a.queda <= -0.2) === (b.queda <= -0.2) ? 0 : (a.queda <= -0.2 ? -1 : 1)) || (b.litros - a.litros));
     // Motoristas (km/L com pelo menos 3 abastecimentos no mês)
@@ -1678,12 +1691,12 @@ function renderizarPainelGerente() {
       <div class="filtro-mes"><label class="info-label" style="margin:0;"><i class="ph ph-calendar-blank"></i> Mês:</label>
         <select class="input-campo" style="margin:0;" onchange="mudarMesGerente(this.value)">${meses.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${nomeMes(m)}${m === atual ? ' (atual)' : ''}</option>`).join('')}</select></div>
       ${['entrega', 'puxada'].map(op => { let o = somaOperacao(D, op), oa = somaOperacao(A, op); return `<div class="bloco-op">
-        <div class="bloco-op-nome"><i class="ph ${op === 'entrega' ? 'ph-truck' : 'ph-path'}"></i> ${op === 'entrega' ? 'Entrega' : 'Puxada'} <small>${op === 'entrega' ? 'caminhões e utilitários (sem UGF2G86 e empilhadeiras)' : '3 cavalos + 3 carretas'}</small></div>
+        <div class="bloco-op-nome"><i class="ph ${op === 'entrega' ? 'ph-truck' : 'ph-path'}"></i> ${op === 'entrega' ? 'Entrega' : 'Puxada'} <small>${o.placas.length} placa${o.placas.length === 1 ? '' : 's'} abasteceram · KM rodado ${fmtKm(o.km)} · quem entra: aba <b>Operacao</b> da planilha</small></div>
         <div class="kpis">
           <div class="kpi"><small>Diesel</small><b>${fmtKm(o.litros)} L</b>${variacao(o.litros, oa.litros, true)}</div>
           <div class="kpi"><small>Arla</small><b>${fmtKm(o.arla)} L</b>${o.pct ? `<span class="var neutro">${o.pct.toFixed(1).replace('.', ',')}% do diesel</span>` : variacao(o.arla, oa.arla, true)}</div>
           <div class="kpi"><small>Média</small><b>${fmtKmL(o.media)}</b>${variacao(o.media, oa.media, false)}</div>
-        </div></div>`; }).join('')}
+        </div>${o.placas.length ? `<details class="seg-det" style="margin:0 2px 8px;"><summary>Ver placas</summary><div>${o.placas.join(', ')}</div></details>` : ''}</div>`; }).join('')}
       ${ehAtual ? `<div class="kpis">
         <div class="kpi"><small>Tanque diesel</small><b>${fmtKm(window.estoqueDiesel || 0)} L</b><span class="var ${diasTanque && diasTanque < 7 ? 'sobe-ruim' : 'neutro'}">${diasTanque ? '≈ ' + diasTanque + ' dias' : '&nbsp;'}</span></div>
         <div class="kpi"><small>Tanque Arla</small><b>${fmtKm(window.estoqueArla || 0)} L</b><span class="var neutro">&nbsp;</span></div>
@@ -1714,7 +1727,7 @@ function renderizarPainelGerente() {
         <input type="search" class="input-campo" placeholder="Buscar placa..." value="${escHtml(buscaPlacaGerente)}" oninput="filtrarPlacaGerente(this.value)" style="margin:0 0 10px;">
         ${tabela}
         <p class="lista-alertas-vazia" id="busca-placa-vazio" style="display:none;">Nenhuma placa encontrada.</p>
-        <p class="nota-gerente">Comparado com ${nomeMes(ant)}. km/L = km rodados entre um abastecimento e outro ÷ litros. Linhas em vermelho: média caiu 20% ou mais (só compara quando há 3+ abastecimentos em cada mês). Saltos acima de 3.000 km são ignorados.</p>
+        <p class="nota-gerente">Comparado com ${nomeMes(ant)}. KM rodado = KM final − KM inicial do mês; km/L = KM rodado ÷ litros de diesel do mês. Linhas em vermelho: média caiu 20% ou mais (só compara quando há 3+ abastecimentos em cada mês). Saltos acima de 3.000 km são ignorados.</p>
       </div>
       <div class="card">
         <h3 class="card-titulo"><i class="ph ph-identification-card"></i> Licenciamento e IPVA</h3>
