@@ -5,7 +5,7 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v37";
+const APP_BUILD = "v38";
 const SERVIDOR_MINIMO = "v41"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
@@ -2172,20 +2172,28 @@ function renderizarProblemas() {
     let vis = problemasFiltrados(lista);
     let filtros = [['abertos', `Abertos (${k.total})`], ['alta', `Alta (${k.alta})`], ['semplano', `Sem plano (${k.semPlano})`], ['atrasados', `Atrasados (${k.atrasados})`], ['concluidos', `Concluídos (${lista.length - ab.length})`], ['todos', `Todos (${lista.length})`]];
     let placas = [...new Set(lista.map(i => i.placa))].sort();
-    let grupos = {}; vis.forEach(i => (grupos[i.cat] = grupos[i.cat] || []).push(i));
     let fmtBR = d => d === PRAZO_SEM_DEF ? PRAZO_SEM_DEF : (d ? d.split('-').reverse().join('/') : '');
-    let corpo = Object.keys(CAT_PROB).filter(c => grupos[c]).map(c => `
-        <div class="card grupo-prob"><h3 class="card-titulo"><i class="ph ${ICONE_PROB[c]}"></i> ${CAT_PROB[c]} <small>(${grupos[c].length})</small></h3>
-        ${grupos[c].map(i => {
+    // Agrupado por PLACA: todos os problemas do veículo juntos + um botão para o plano de ação da placa inteira
+    const peso = { Alta: 0, 'Média': 1, Baixa: 2 };
+    let porPlaca = {}; vis.forEach(i => (porPlaca[i.placa] = porPlaca[i.placa] || []).push(i));
+    let ordemPlacas = Object.keys(porPlaca).sort((a, b) => (Math.min(...porPlaca[a].map(i => peso[i.prioridade])) - Math.min(...porPlaca[b].map(i => peso[i.prioridade]))) || (porPlaca[b].length - porPlaca[a].length) || a.localeCompare(b));
+    let corpo = ordemPlacas.map(p => {
+        let its = porPlaca[p].slice().sort((a, b) => (peso[a.prioridade] - peso[b.prioridade]) || Object.keys(CAT_PROB).indexOf(a.cat) - Object.keys(CAT_PROB).indexOf(b.cat));
+        let v = (window.frota || {})[p] || {}, nAlta = its.filter(i => i.prioridade === 'Alta').length, nSem = its.filter(i => i.status === 'Sem plano').length, nAtr = its.filter(i => i.atrasado).length;
+        return `<div class="card grupo-prob card-placa-prob">
+          <div class="placa-prob-cab"><div><b class="placa-tag" style="font-size:15px;">${escHtml(p)}</b> <small>${escHtml(v.tipo || '')}</small></div>
+            <div class="placa-prob-cont">${its.length} problema${its.length > 1 ? 's' : ''}${nAlta ? ` · <b style="color:var(--sem-verm)">${nAlta} alta</b>` : ''}${nSem ? ` · <b style="color:#b45309">${nSem} sem plano</b>` : ''}${nAtr ? ` · <b style="color:var(--sem-verm)">${nAtr} atrasado${nAtr > 1 ? 's' : ''}</b>` : ''}</div></div>
+          ${its.map(i => {
             let pl = i.plano, stCls = i.status === 'Concluído' ? 'ok' : (i.status === 'Sem plano' ? 'sem' : (i.status === 'Reaberto' ? 'reaberto' : 'and'));
-            return `<div class="item-prob pri-${i.prioridade === 'Alta' ? 'alta' : (i.prioridade === 'Média' ? 'media' : 'baixa')}">
-                <div class="item-prob-topo"><b class="placa-tag">${escHtml(i.placa)}</b><span class="pri-tag">${i.prioridade}</span><span class="st-tag st-${stCls}">${i.status}</span>${i.atrasado ? '<span class="st-tag st-atrasado">Atrasado</span>' : ''}</div>
+            return `<div class="item-prob pri-${i.prioridade === 'Alta' ? 'alta' : (i.prioridade === 'Média' ? 'media' : 'baixa')}" onclick="editarPlanoAcao('${escHtml(i.id)}')" style="cursor:pointer;">
+                <div class="item-prob-topo"><i class="ph ${ICONE_PROB[i.cat] || 'ph-warning'}" style="color:#6b7280;"></i><span class="pri-tag">${i.prioridade}</span><span class="st-tag st-${stCls}">${i.status}</span>${i.atrasado ? '<span class="st-tag st-atrasado">Atrasado</span>' : ''}<small style="color:#9ca3af; margin-left:auto;">${escHtml(i.categoria)}</small></div>
                 <div class="item-prob-titulo">${escHtml(i.titulo)}</div>
                 ${i.detalhe ? `<div class="item-prob-det">${escHtml(i.detalhe)}</div>` : ''}
                 ${pl && pl.plano_acao ? `<div class="item-prob-plano"><b>Plano:</b> ${escHtml(pl.plano_acao)}<br><small>${pl.responsavel ? 'Resp.: ' + escHtml(pl.responsavel) + ' · ' : ''}${pl.data_prevista ? 'Prazo: ' + fmtBR(pl.data_prevista) : 'Sem prazo'}${pl.data_conclusao ? ' · Concluído em ' + fmtBR(pl.data_conclusao) : ''}</small></div>` : ''}
-                <button type="button" class="btn-plano" onclick="editarPlanoAcao('${escHtml(i.id)}')"><i class="ph ph-clipboard-text"></i> ${pl ? 'Editar plano de ação' : 'Criar plano de ação'}</button>
             </div>`; }).join('')}
-        </div>`).join('');
+          <button type="button" class="btn-plano" onclick="editarPlanoPlaca('${escHtml(p)}')"><i class="ph ph-clipboard-text"></i> ${its.some(i => !i.plano) ? 'Criar plano de ação da placa' : 'Editar plano de ação da placa'} (${its.length})</button>
+        </div>`;
+    }).join('');
     alvo.innerHTML = `
       <div class="kpis">
         <div class="kpi"><small>Abertos</small><b>${k.total}</b><span class="var neutro">${new Set(ab.map(i => i.placa)).size} veículos</span></div>
@@ -2201,6 +2209,64 @@ function renderizarProblemas() {
 }
 
 const PRAZO_SEM_DEF = 'Sem definição'; // ex.: motor quebrado aguardando peças (prazo indeterminado)
+/* Plano de ação da PLACA inteira: todos os problemas (da lista que está na tela) com a solução sugerida já preenchida */
+async function editarPlanoPlaca(placa) {
+    let its = problemasFiltrados(coletarProblemas()).filter(i => i.placa === placa);
+    if (!its.length) return;
+    const peso = { Alta: 0, 'Média': 1, Baixa: 2 };
+    its.sort((a, b) => peso[a.prioridade] - peso[b.prioridade]);
+    let hojeISO = isoData(new Date());
+    let prazoPadrao = i => { let d = new Date(); d.setDate(d.getDate() + (i.prioridade === 'Alta' ? 2 : 7)); return isoData(d); };
+    let resp0 = (its.find(i => i.plano && i.plano.responsavel) || {}).plano;
+    let html = `<div style="text-align:left">
+      <div class="pp-comum">
+        <label class="swal-campo-label">Responsável (todos)</label><input id="pp-resp" class="swal2-input swal-campo" value="${escHtml((resp0 && resp0.responsavel) || RESPONSAVEL_PADRAO)}">
+        <label class="swal-campo-label">Prazo para todos</label>
+        <div style="display:flex; gap:6px; align-items:center;"><input id="pp-prazo-todos" type="date" class="swal2-input swal-campo" style="margin:0; flex:1;" value="">
+        <button type="button" class="btn-sugestao-km" style="margin:0;" onclick="let v=document.getElementById('pp-prazo-todos').value; if(v) document.querySelectorAll('.pp-prazo').forEach(e=>{e.value=v; e.disabled=false; e.style.opacity=1;}); document.querySelectorAll('.pp-semdef').forEach(e=>e.checked=false);">Aplicar</button></div>
+      </div>
+      ${its.map((i, n) => { let pl = i.plano || {}, sug = SUGESTAO_PROB[i.cat] || '', sd = pl.data_prevista === PRAZO_SEM_DEF;
+        return `<div class="pp-item pri-${i.prioridade === 'Alta' ? 'alta' : (i.prioridade === 'Média' ? 'media' : 'baixa')}">
+          <div class="pp-tit"><b>${n + 1}. ${escHtml(i.titulo)}</b>${i.detalhe ? `<small>${escHtml(i.detalhe)}</small>` : ''}</div>
+          <label class="swal-campo-label">Solução / plano de ação</label>
+          <textarea id="pp-plano-${n}" class="swal2-textarea swal-campo" rows="2">${escHtml(pl.plano_acao || sug)}</textarea>
+          <div class="pp-linha">
+            <div><label class="swal-campo-label">Prioridade</label><select id="pp-pri-${n}" class="swal2-select swal-campo">${['Alta', 'Média', 'Baixa'].map(p => `<option ${i.prioridade === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+            <div><label class="swal-campo-label">Status</label><select id="pp-st-${n}" class="swal2-select swal-campo">${['Pendente', 'Em andamento', 'Concluído'].map(s => `<option ${((pl.status || 'Pendente') === s) ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          </div>
+          <label class="swal-campo-label">Prazo</label><input id="pp-prazo-${n}" type="date" class="swal2-input swal-campo pp-prazo" value="${pl.data_prevista && !sd ? pl.data_prevista : prazoPadrao(i)}" ${sd ? 'disabled style="opacity:.4"' : ''}>
+          <label style="display:flex; align-items:center; gap:8px; font-size:12px; margin:4px 0 0;"><input id="pp-sd-${n}" class="pp-semdef" type="checkbox" ${sd ? 'checked' : ''} onchange="let d=document.getElementById('pp-prazo-${n}'); d.disabled=this.checked; d.style.opacity=this.checked?'.4':'1';"> Sem definição (ex.: aguardando peças)</label>
+        </div>`; }).join('')}
+      <p style="font-size:11px; color:#6b7280; margin:8px 0 0;">A solução já vem sugerida: ajuste o que precisar. Apague o texto de um item para não salvar o plano dele.</p>
+    </div>`;
+    let r = await Swal.fire({
+        title: `${placa} · Plano de ação (${its.length})`, html, width: 640, showCancelButton: true, confirmButtonText: 'Salvar todos', cancelButtonText: 'Cancelar', confirmButtonColor: '#1a4d2e', focusConfirm: false,
+        preConfirm: () => {
+            let resp = document.getElementById('pp-resp').value.trim(), out = [];
+            its.forEach((i, n) => {
+                let txt = document.getElementById('pp-plano-' + n).value.trim(); if (!txt) return;
+                let pri = document.getElementById('pp-pri-' + n).value, sd = document.getElementById('pp-sd-' + n).checked;
+                out.push({ i, v: { prioridade: pri, prioridade_definida: pri !== (i.prioridadeAuto || i.prioridade) ? 'SIM' : '', plano_acao: txt, responsavel: resp,
+                    data_prevista: sd ? PRAZO_SEM_DEF : document.getElementById('pp-prazo-' + n).value, status: document.getElementById('pp-st-' + n).value } });
+            });
+            if (!out.length) { Swal.showValidationMessage('Escreva ao menos um plano de ação'); return false; }
+            return out;
+        }
+    });
+    if (!r.isConfirmed || !r.value) return;
+    window.planos = window.planos || {};
+    let ok = 0;
+    for (const { i, v } of r.value) {
+        let pl = i.plano || {};
+        let novo = Object.assign({ id: i.id, placa: i.placa, categoria: i.categoria, problema: i.titulo + (i.detalhe ? ' - ' + i.detalhe : '') }, v);
+        if (!(await adicionarNaFila(Object.assign({ acao: 'salvar_plano_acao', usuario: window.usuarioLogado }, novo)))) continue;
+        window.planos[i.id] = Object.assign({}, pl, novo, { atualizado_em: new Date().toISOString(), data_conclusao: novo.status === 'Concluído' ? (pl.data_conclusao || hojeISO) : '' });
+        ok++;
+    }
+    salvarCacheLocal(); renderizarProblemas(); renderizarTileProblemas();
+    mostrarToast(`<i class='ph ph-check-circle'></i> ${ok} plano(s) de ação de ${placa} salvo(s)`, "#059669");
+}
+
 async function editarPlanoAcao(id) {
     let i = coletarProblemas().find(x => x.id === id); if (!i) return;
     let pl = i.plano || {}; let sug = SUGESTAO_PROB[i.cat] || '';
