@@ -5,8 +5,8 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v36";
-const SERVIDOR_MINIMO = "v38"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
+const APP_BUILD = "v37";
+const SERVIDOR_MINIMO = "v41"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
 const CARROS = ['CLW4E92', 'UGF2G86', 'FGX2A32'];
@@ -2007,6 +2007,7 @@ function fmtMm(v) { let n = typeof v === 'number' ? v : parseFloat(String(v).rep
    O plano de ação de cada problema fica na aba "Plano_Acao" da planilha.
    ========================================================= */
 const EQUIP_PADRAO = [['qtd_carrinhos', 2, 'carrinho', 'carrinhos'], ['qtd_cones', 3, 'cone', 'cones'], ['qtd_calcos', 2, 'calço', 'calços']];
+const CATS_CONDICAO = ['equip', 'oleo', 'tacografo', 'graxa', 'extintor', 'pneus', 'documentos', 'seguro']; // somem sozinhos quando o dado é atualizado
 const CAT_PROB = { equip: 'Carrinhos, cones e calços', oleo: 'Trocas de óleo', tacografo: 'Tacógrafo', graxa: 'Engraxada', mecanica: 'Mecânica',
                    eletrica: 'Elétrica, cabine e pneus (geral)', faltantes: 'Itens faltantes', extintor: 'Extintores', pneus: 'Pneus no limite', documentos: 'Licenciamento e IPVA', seguro: 'Seguros', obs: 'Observações e paradas' };
 const ICONE_PROB = { equip: 'ph-traffic-cone', oleo: 'ph-drop', tacografo: 'ph-timer', graxa: 'ph-wrench', mecanica: 'ph-engine', eletrica: 'ph-lightning',
@@ -2102,9 +2103,14 @@ function coletarProblemas() {
     let hoje = isoData(new Date());
     lista.forEach(i => {
         let pl = (window.planos || {})[i.id] || null; i.plano = pl;
+        // prioridade escolhida no plano de ação vale no lugar da automática
+        i.prioridadeAuto = i.prioridade;
+        if (pl && String(pl.prioridade_definida) === 'SIM' && ['Alta', 'Média', 'Baixa'].includes(pl.prioridade)) i.prioridade = pl.prioridade;
         i.status = pl ? (pl.status || 'Pendente') : 'Sem plano';
         // problema do checklist que voltou a aparecer num checklist DEPOIS de concluído
         if (pl && pl.status === 'Concluído' && i.ts && pl.atualizado_em && i.ts > new Date(pl.atualizado_em).getTime()) i.status = 'Reaberto';
+        // vencimento/KM/quantidade que continua errado 2 dias depois de "Concluído" = não foi resolvido de verdade
+        if (pl && pl.status === 'Concluído' && CATS_CONDICAO.includes(i.cat) && pl.atualizado_em && (Date.now() - new Date(pl.atualizado_em).getTime()) > 2 * 86400000) i.status = 'Reaberto';
         i.atrasado = !!(pl && pl.data_prevista && pl.data_prevista !== PRAZO_SEM_DEF && pl.data_prevista < hoje && i.status !== 'Concluído');
         i.aberto = i.status !== 'Concluído';
     });
@@ -2208,16 +2214,18 @@ async function editarPlanoAcao(id) {
             <label class="swal-campo-label">Responsável</label><input id="sw-resp" class="swal2-input swal-campo" value="${escHtml(pl.responsavel || RESPONSAVEL_PADRAO)}" placeholder="Quem vai resolver">
             <label class="swal-campo-label">Data de realização (prazo)</label><input id="sw-prazo" type="date" class="swal2-input swal-campo" value="${pl.data_prevista && pl.data_prevista !== PRAZO_SEM_DEF ? pl.data_prevista : isoData(amanha)}" ${pl.data_prevista === PRAZO_SEM_DEF ? 'disabled style="opacity:.4"' : ''}>
             <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:6px 0 0; cursor:pointer;"><input id="sw-semdef" type="checkbox" ${pl.data_prevista === PRAZO_SEM_DEF ? 'checked' : ''} onchange="let d=document.getElementById('sw-prazo'); d.disabled=this.checked; d.style.opacity=this.checked?'.4':'1';"> <b>Sem definição</b> <span style="color:#6b7280">(ex.: aguardando peças)</span></label>
+            <label class="swal-campo-label">Prioridade <small style="font-weight:400; color:#6b7280;">(automática: ${i.prioridadeAuto || i.prioridade})</small></label><select id="sw-pri" class="swal2-select swal-campo" style="display:block;">${['Alta', 'Média', 'Baixa'].map(p => `<option ${i.prioridade === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
             <label class="swal-campo-label">Status</label><select id="sw-status" class="swal2-select swal-campo" style="display:block;">${['Pendente', 'Em andamento', 'Concluído'].map(s => `<option ${((pl.status || 'Pendente') === s) ? 'selected' : ''}>${s}</option>`).join('')}</select>
             ${i.cat === 'seguro' ? '<p style="font-size:11px; color:#6b7280; margin:8px 0 0;">Depois de renovar, cadastre a nova apólice em Seguros (Renovar): assim o problema sai sozinho.</p>' : ''}${i.cat === 'documentos' ? '<p style="font-size:11px; color:#6b7280; margin:8px 0 0;">Depois de pagar, marque como pago em Licenciamento e IPVA: assim o problema sai sozinho.</p>' : ''}${['oleo', 'tacografo', 'graxa', 'extintor'].includes(i.cat) ? '<p style="font-size:11px; color:#6b7280; margin:8px 0 0;">Depois de resolver, atualize também a data/KM em Alertas da Frota: assim o problema sai sozinho.</p>' : ''}`,
         preConfirm: () => {
             let plano = document.getElementById('sw-plano').value.trim();
             if (!plano) { Swal.showValidationMessage('Escreva o plano de ação (ou toque em "Usar sugestão")'); return false; }
-            return { plano_acao: plano, responsavel: document.getElementById('sw-resp').value.trim(), data_prevista: document.getElementById('sw-semdef').checked ? PRAZO_SEM_DEF : document.getElementById('sw-prazo').value, status: document.getElementById('sw-status').value };
+            let pri = document.getElementById('sw-pri').value;
+            return { prioridade: pri, prioridade_definida: pri !== (i.prioridadeAuto || i.prioridade) ? 'SIM' : '', plano_acao: plano, responsavel: document.getElementById('sw-resp').value.trim(), data_prevista: document.getElementById('sw-semdef').checked ? PRAZO_SEM_DEF : document.getElementById('sw-prazo').value, status: document.getElementById('sw-status').value };
         }
     });
     if (!r.isConfirmed || !r.value) return;
-    let novo = Object.assign({ id: i.id, placa: i.placa, categoria: i.categoria, problema: i.titulo + (i.detalhe ? ' - ' + i.detalhe : ''), prioridade: i.prioridade }, r.value);
+    let novo = Object.assign({ id: i.id, placa: i.placa, categoria: i.categoria, problema: i.titulo + (i.detalhe ? ' - ' + i.detalhe : '') }, r.value);
     if (!(await adicionarNaFila(Object.assign({ acao: 'salvar_plano_acao', usuario: window.usuarioLogado }, novo)))) return;
     window.planos = window.planos || {};
     window.planos[i.id] = Object.assign({}, pl, novo, { atualizado_em: new Date().toISOString(), data_conclusao: novo.status === 'Concluído' ? (pl.data_conclusao || isoData(new Date())) : '' });
