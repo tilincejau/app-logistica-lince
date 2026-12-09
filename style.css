@@ -494,3 +494,14 @@ button[id^="btn-editar"]:hover { background: #d1fae5 !important; }
 .seg-obs { font-size: 12px; color: #6b7280; background: #f9fafb; border-radius: 8px; padding: 6px 8px; margin: 8px 0 0; }
 .seg-det { margin-top: 8px; font-size: 12px; } .seg-det summary { cursor: pointer; font-weight: 700; color: #1a4d2e; } .seg-det div { padding: 6px 0 0; color: #374151; line-height: 1.5; }
 .seg-botoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+
+/* ---------- v38: Problemas por placa ---------- */
+.placa-prob-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #eef0f3; }
+.placa-prob-cab small { color: var(--text-muted); }
+.placa-prob-cont { font-size: 12px; color: var(--text-muted); }
+.card-placa-prob .item-prob { margin-bottom: 8px; padding: 8px 10px; }
+.pp-comum { background: #f0f7f3; border: 1px solid #cfe5d8; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+.pp-item { border: 1px solid #e5e7eb; border-left: 5px solid #9ca3af; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+.pp-item.pri-alta { border-left-color: #dc2626; } .pp-item.pri-media { border-left-color: #f59e0b; } .pp-item.pri-baixa { border-left-color: #93c5fd; }
+.pp-tit b { font-size: 13px; } .pp-tit small { display: block; color: #6b7280; font-size: 11px; }
+.pp-linha { display: flex; gap: 8px; } .pp-linha > div { flex: 1; min-width: 0; } .pp-linha select { width: 100%; }
