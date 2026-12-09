@@ -5,7 +5,7 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v38";
+const APP_BUILD = "v39";
 const SERVIDOR_MINIMO = "v41"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
@@ -2176,7 +2176,7 @@ function renderizarProblemas() {
     // Agrupado por PLACA: todos os problemas do veículo juntos + um botão para o plano de ação da placa inteira
     const peso = { Alta: 0, 'Média': 1, Baixa: 2 };
     let porPlaca = {}; vis.forEach(i => (porPlaca[i.placa] = porPlaca[i.placa] || []).push(i));
-    let ordemPlacas = Object.keys(porPlaca).sort((a, b) => (Math.min(...porPlaca[a].map(i => peso[i.prioridade])) - Math.min(...porPlaca[b].map(i => peso[i.prioridade]))) || (porPlaca[b].length - porPlaca[a].length) || a.localeCompare(b));
+    let ordemPlacas = Object.keys(porPlaca).sort((a, b) => a.localeCompare(b)); // ordem alfabética da placa
     let corpo = ordemPlacas.map(p => {
         let its = porPlaca[p].slice().sort((a, b) => (peso[a.prioridade] - peso[b.prioridade]) || Object.keys(CAT_PROB).indexOf(a.cat) - Object.keys(CAT_PROB).indexOf(b.cat));
         let v = (window.frota || {})[p] || {}, nAlta = its.filter(i => i.prioridade === 'Alta').length, nSem = its.filter(i => i.status === 'Sem plano').length, nAtr = its.filter(i => i.atrasado).length;
