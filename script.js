@@ -5,14 +5,14 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v34";
+const APP_BUILD = "v36";
 const SERVIDOR_MINIMO = "v38"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
 const CARROS = ['CLW4E92', 'UGF2G86', 'FGX2A32'];
 const EMPILHADEIRAS = ['05025DR3290', '05025DR8824'];
-const TRUCKS = ['FEE9E40', 'DBP3A37'];
-const TOCOS = ['AXZ1D53', 'DUT6G39', 'GCF6C21', 'FCT1J98', 'FHE0E86', 'FIF9A30', 'FMQ8H77', 'FPJ1B16', 'FUH9H91', 'IVE8J03', 'NTP4G17', 'FMR4I10', 'FQY6B30', 'TKR8I49', 'TLL8H30', 'TLY0G57', 'UDN0J81', 'UPS1J80', 'UPX9D25', 'URT4E79', 'URU3F36', 'URE1A05'];
+const TRUCKS = ['FEE9E40'];
+const TOCOS = ['AXZ1D53', 'FCT1J98', 'FIF9A30', 'FMQ8H77', 'FPJ1B16', 'FUH9H91', 'IVE8J03', 'NTP4G17', 'FMR4I10', 'FQY6B30', 'TKR8I49', 'TLL8H30', 'TLY0G57', 'UDN0J81', 'UPS1J80', 'UPX9D25', 'URT4E79', 'URU3F36'];
 
 window.isCavalo = false; window.isTruck = false; window.isToco = false; window.isCarro = false; window.isEmpilhadeira = false;
 let urlDocAtual = ""; 
@@ -1325,7 +1325,13 @@ const IPVA_DIA_JAN = { 1: 12, 2: 13, 3: 14, 4: 15, 5: 16, 6: 19, 7: 20, 8: 21, 9
 let filtroDocs = 'atencao', buscaDocs = '';
 function finalPlaca(p) { let m = String(p || '').match(/(\d)[^\d]*$/); return m ? +m[1] : null; }
 function catDoc(p) { let d = (window.documentos || {})[p] || {}; return String(d.categoria || ((window.frota || {})[p] || {}).categoria || '').toUpperCase(); }
-function ehCaminhaoDoc(p) { let c = catDoc(p); return ['TOCO', 'CAMINHAO', 'CAVALO'].includes(c) || TOCOS.includes(p) || TRUCKS.includes(p) || CAVALOS.includes(p); }
+function ehCaminhaoDoc(p) {
+    let d = (window.documentos || {})[p] || {};
+    if (d.caminhao !== undefined) return !!d.caminhao; // o servidor já decide (aba Veiculos + texto da categoria)
+    if (TOCOS.includes(p) || TRUCKS.includes(p) || CAVALOS.includes(p)) return true;
+    if (CARROS.includes(p) || (window.CARRETAS || []).includes(p)) return false;
+    return !/CARRETA|REBOQUE|SEMI|CARRO|UTILIT|FIAT|RENAULT|MASTER|STRADA|SCUDO|FIORINO|SAVEIRO|MONTANA/.test(catDoc(p));
+}
 function vencimentoDoc(sub, placa, ano) {
     let f = finalPlaca(placa); if (f === null || !ano) return null;
     if (sub === 'licenciamento') return new Date(ano, (ehCaminhaoDoc(placa) ? LIC_MES_CAMINHAO : LIC_MES_GERAL)[f], 0); // último dia do mês
@@ -1408,7 +1414,7 @@ async function editarDocumento(placa) {
     if (!r.isConfirmed || !r.value) return false;
     if (!(await adicionarNaFila(Object.assign({ acao: 'salvar_documento', usuario: window.usuarioLogado, placa, categoria: d.categoria || '' }, r.value)))) return false;
     window.documentos = window.documentos || {};
-    window.documentos[placa] = Object.assign({ categoria: d.categoria || '' }, r.value);
+    window.documentos[placa] = Object.assign({ categoria: d.categoria || '', caminhao: d.caminhao }, r.value);
     salvarCacheLocal();
     if (document.getElementById('tela-documentos').style.display === 'flex') renderizarDocumentos();
     renderizarAlertas(); renderizarTileProblemas();
@@ -1545,7 +1551,7 @@ function renderizarConsumoMesFicha(placa) {
       <table class="tabela-consumo" style="margin-top:10px;"><thead><tr><th>Mês</th><th class="num">KM</th><th class="num">${carro ? 'Litros' : 'Diesel'}</th><th class="num">km/L</th>${carro || emp ? '' : '<th class="num">Arla</th><th class="num">% Arla</th>'}</tr></thead><tbody>
       ${lin.map(x => `<tr><td><b>${NOMES_MES[+x.m.slice(5) - 1].slice(0, 3)}/${x.m.slice(2, 4)}</b></td><td class="num">${x.v.km ? fmtKm(x.v.km) : '—'}</td><td class="num">${x.v.litros ? fmtKm(x.v.litros) : '—'}</td><td class="num"><b>${fmtKmL(x.md)}</b></td>${carro || emp ? '' : `<td class="num">${x.v.arla ? fmtKm(x.v.arla) : '—'}</td><td class="num" style="${corPct(x.pct)}">${x.pct ? x.pct.toFixed(1).replace('.', ',') + '%' : '—'}</td>`}</tr>`).join('')}
       </tbody></table>
-      <p class="nota-gerente">Média do mês = km rodados no mês ÷ litros (e não só o último abastecimento).${carro || emp ? '' : ' Arla: o normal é de 3% a 6% do diesel; fora disso (em vermelho) vale verificar dosagem, vazamento ou lançamento errado.'}</p>`;
+      <p class="nota-gerente">Média do mês = (último KM do mês − último KM do mês anterior) ÷ litros de diesel do mês.${carro || emp ? '' : ' Arla: o normal é de 3% a 6% do diesel; fora disso (em vermelho) vale verificar dosagem, vazamento ou lançamento errado.'}</p>`;
 }
 
 /* Painel: entrega x puxada */
@@ -1729,7 +1735,7 @@ function renderizarPainelGerente() {
         <input type="search" class="input-campo" placeholder="Buscar placa..." value="${escHtml(buscaPlacaGerente)}" oninput="filtrarPlacaGerente(this.value)" style="margin:0 0 10px;">
         ${tabela}
         <p class="lista-alertas-vazia" id="busca-placa-vazio" style="display:none;">Nenhuma placa encontrada.</p>
-        <p class="nota-gerente">Comparado com ${nomeMes(ant)}. KM rodado = KM final − KM inicial do mês; km/L = KM rodado ÷ litros de diesel do mês. Linhas em vermelho: média caiu 20% ou mais (só compara quando há 3+ abastecimentos em cada mês). Saltos acima de 3.000 km são ignorados.</p>
+        <p class="nota-gerente">Comparado com ${nomeMes(ant)}. KM rodado = último KM do mês − último KM do mês anterior; km/L = KM rodado ÷ litros de diesel do mês. Linhas em vermelho: média caiu 20% ou mais (só compara quando há 3+ abastecimentos em cada mês). Saltos acima de 3.000 km são ignorados.</p>
       </div>
       <div class="card">
         <h3 class="card-titulo"><i class="ph ph-identification-card"></i> Licenciamento e IPVA</h3>
