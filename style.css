@@ -505,3 +505,8 @@ button[id^="btn-editar"]:hover { background: #d1fae5 !important; }
 .pp-item.pri-alta { border-left-color: #dc2626; } .pp-item.pri-media { border-left-color: #f59e0b; } .pp-item.pri-baixa { border-left-color: #93c5fd; }
 .pp-tit b { font-size: 13px; } .pp-tit small { display: block; color: #6b7280; font-size: 11px; }
 .pp-linha { display: flex; gap: 8px; } .pp-linha > div { flex: 1; min-width: 0; } .pp-linha select { width: 100%; }
+
+/* ---------- v44: situação do item no plano da placa ---------- */
+.pp-sit { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: 10px; margin-bottom: 4px; }
+.pp-sit.sem { background: #fef3c7; color: #92400e; } .pp-sit.tem { background: #dbeafe; color: #1e40af; }
+.pp-tit .pp-sit + b { display: block; }
