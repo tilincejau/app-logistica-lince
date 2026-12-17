@@ -5,7 +5,7 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v43";
+const APP_BUILD = "v44";
 const SERVIDOR_MINIMO = "v41"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
@@ -2250,12 +2250,14 @@ const PRAZO_SEM_DEF = 'Sem definição'; // ex.: motor quebrado aguardando peça
 /* Plano de ação da PLACA inteira: todos os problemas (da lista que está na tela) com a solução sugerida já preenchida */
 /* Depois de enviar o checklist: oferece o plano de ação dos problemas da placa ainda sem plano (ou reabertos). Se não quiser, ficam em Problemas Encontrados. */
 async function exigirPlanoDoChecklist(placa, msgOk) {
-    let pend = coletarProblemas().filter(i => i.placa === String(placa).toUpperCase() && i.aberto && (i.status === 'Sem plano' || i.status === 'Reaberto'));
-    if (pend.length) {
-        let q = await Swal.fire({ icon: 'info', title: `${pend.length} problema${pend.length > 1 ? 's' : ''} encontrado${pend.length > 1 ? 's' : ''}`, html: `O checklist foi salvo.<br><br>Quer definir agora o <b>plano de ação</b> dos problemas da placa <b>${escHtml(placa)}</b>? (a solução já vem sugerida)<br><br><small>Se deixar para depois, eles ficam em <b>Problemas Encontrados</b> como "Sem plano".</small>`,
-            showCancelButton: true, confirmButtonText: 'Fazer o plano agora', cancelButtonText: 'Deixar para depois', confirmButtonColor: '#1a4d2e', cancelButtonColor: '#6b7280', reverseButtons: true });
-        if (q.isConfirmed) await editarPlanoPlaca(placa, { itens: pend });
-        else mostrarToast("<i class='ph ph-warning-octagon'></i> Problemas enviados para Problemas Encontrados (sem plano)", "#b45309");
+    let abertos = coletarProblemas().filter(i => i.placa === String(placa).toUpperCase() && i.aberto);
+    let semPlano = abertos.filter(i => i.status === 'Sem plano' || i.status === 'Reaberto'), comPlano = abertos.filter(i => !(i.status === 'Sem plano' || i.status === 'Reaberto'));
+    if (abertos.length) {
+        let q = await Swal.fire({ icon: 'info', title: `${abertos.length} problema${abertos.length > 1 ? 's' : ''} em aberto`, html: `O checklist foi salvo.<br><br>Placa <b>${escHtml(placa)}</b>:<br>${semPlano.length ? `<b style="color:#b45309">${semPlano.length} sem plano de ação</b><br>` : ''}${comPlano.length ? `<b style="color:#1e40af">${comPlano.length} com plano em aberto</b> (dá para marcar Em andamento ou Concluído)<br>` : ''}<br>Quer ver o plano de ação agora? (a solução já vem sugerida)<br><br><small>Se deixar para depois, eles continuam em <b>Problemas Encontrados</b>.</small>`,
+            showCancelButton: true, confirmButtonText: 'Ver plano de ação agora', cancelButtonText: 'Deixar para depois', confirmButtonColor: '#1a4d2e', cancelButtonColor: '#6b7280', reverseButtons: true });
+        if (q.isConfirmed) await editarPlanoPlaca(placa, { itens: semPlano.concat(comPlano) });
+        else if (semPlano.length) mostrarToast("<i class='ph ph-warning-octagon'></i> Problemas enviados para Problemas Encontrados (sem plano)", "#b45309");
+        else Swal.fire("Blindado!", msgOk, "success");
         return;
     }
     Swal.fire("Blindado!", msgOk, "success");
@@ -2265,7 +2267,8 @@ async function editarPlanoPlaca(placa, opts) {
     let its = opts.itens || problemasFiltrados(coletarProblemas()).filter(i => i.placa === placa);
     if (!its.length) return;
     const peso = { Alta: 0, 'Média': 1, Baixa: 2 };
-    its.sort((a, b) => peso[a.prioridade] - peso[b.prioridade]);
+    const semPl = i => (i.status === 'Sem plano' || i.status === 'Reaberto') ? 0 : 1; // sem plano primeiro, depois os que já têm plano
+    its.sort((a, b) => (semPl(a) - semPl(b)) || (peso[a.prioridade] - peso[b.prioridade]));
     let hojeISO = isoData(new Date());
     let prazoPadrao = i => { let d = new Date(); d.setDate(d.getDate() + (i.prioridade === 'Alta' ? 2 : 7)); return isoData(d); };
     let resp0 = (its.find(i => i.plano && i.plano.responsavel) || {}).plano;
@@ -2278,7 +2281,7 @@ async function editarPlanoPlaca(placa, opts) {
       </div>
       ${its.map((i, n) => { let pl = i.plano || {}, sug = SUGESTAO_PROB[i.cat] || '', sd = pl.data_prevista === PRAZO_SEM_DEF;
         return `<div class="pp-item pri-${i.prioridade === 'Alta' ? 'alta' : (i.prioridade === 'Média' ? 'media' : 'baixa')}">
-          <div class="pp-tit"><b>${n + 1}. ${escHtml(i.titulo)}</b>${i.detalhe ? `<small>${escHtml(i.detalhe)}</small>` : ''}</div>
+          <div class="pp-tit"><span class="pp-sit ${i.plano && i.status !== 'Reaberto' ? 'tem' : 'sem'}">${i.status === 'Reaberto' ? 'Reaberto' : (i.plano ? 'Já tem plano · ' + escHtml(i.status) : 'Sem plano')}</span><b>${n + 1}. ${escHtml(i.titulo)}</b>${i.detalhe ? `<small>${escHtml(i.detalhe)}</small>` : ''}</div>
           <label class="swal-campo-label">Solução / plano de ação</label>
           <textarea id="pp-plano-${n}" class="swal2-textarea swal-campo" rows="2">${escHtml(pl.plano_acao || sug)}</textarea>
           <div class="pp-linha">
