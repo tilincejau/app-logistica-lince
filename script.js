@@ -5,7 +5,7 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v40";
+const APP_BUILD = "v42";
 const SERVIDOR_MINIMO = "v41"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
@@ -29,8 +29,11 @@ const pneusTruck = [ {id:'dd',n:'DD'}, {id:'de',n:'DE'}, {id:'tde',n:'TDE'}, {id
 const pneusToco = [ {id:'dd',n:'DD'}, {id:'de',n:'DE'}, {id:'tde',n:'TDE'}, {id:'tdi',n:'TDI'}, {id:'tee',n:'TEE'}, {id:'tei',n:'TEI'}, {id:'1step',n:'1º STEP'} ];
 const pneusCarreta = [ {id:'c1',n:'C1'}, {id:'c2',n:'C2'}, {id:'c3',n:'C3'}, {id:'c4',n:'C4'}, {id:'c5',n:'C5'}, {id:'c6',n:'C6'}, {id:'c7',n:'C7'}, {id:'c8',n:'C8'}, {id:'c9',n:'C9'}, {id:'c10',n:'C10'}, {id:'c11',n:'C11'}, {id:'c12',n:'C12'}, {id:'2step',n:'2º STEP'} ];
 const pneusCarro = [ {id:'dd',n:'DD'}, {id:'de',n:'DE'}, {id:'td',n:'TD'}, {id:'te',n:'TE'} ];
+// Caminhões com só 4 pneus (rodado simples atrás, igual utilitário): usam DD, DE, TD e TE
+const PLACAS_4_PNEUS = ['URE1A05'];
+const pneus4 = [ {id:'dd',n:'DD'}, {id:'de',n:'DE'}, {id:'tde',n:'TD'}, {id:'tee',n:'TE'} ];
 
-let htmlFichaTruck = ""; let htmlChkTruck = ""; let htmlFichaToco = ""; let htmlChkToco = "";
+let htmlFicha4 = ""; let htmlChk4 = ""; let htmlFichaTruck = ""; let htmlChkTruck = ""; let htmlFichaToco = ""; let htmlChkToco = "";
 let htmlFichaCarreta = ""; let htmlChkCarreta = "";
 let htmlFichaCarro = ""; let htmlChkCarro = "";
 let b64Lateral = ""; let b64Traseira = "";
@@ -372,6 +375,7 @@ window.onload = function() {
     let construtorChk = (arr, isCar) => arr.map(p => `<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px dashed #ccc; padding-bottom: 5px;"><span style="font-weight: bold; width: 50px; color:${arr===pneusCarreta?'#0056b3':'#333'};">${p.n}</span><input type="text" inputmode="numeric" autocomplete="off" id="${isCar?'chk-carro-twi-':'chk-twi-'}${p.id}" placeholder="0,00" class="input-campo" style="margin:0; width: 80px; padding: 10px; text-align:center;" oninput="mascaraTwi(this); calcularStatusTwi(this, '${isCar?'badge-carro-estado-':'badge-estado-'}${p.id}')"><span id="${isCar?'badge-carro-estado-':'badge-estado-'}${p.id}" class="twi-estado-badge" style="flex: 1;">Aguardando...</span></div>`).join('');
     htmlFichaTruck = construtorFicha(pneusTruck, false); htmlChkTruck = construtorChk(pneusTruck, false);
     htmlFichaToco = construtorFicha(pneusToco, false); htmlChkToco = construtorChk(pneusToco, false);
+    htmlFicha4 = construtorFicha(pneus4, false); htmlChk4 = construtorChk(pneus4, false);
     htmlFichaCarreta = construtorFicha(pneusCarreta, false); htmlChkCarreta = construtorChk(pneusCarreta, false);
     htmlFichaCarro = construtorFicha(pneusCarro, true); htmlChkCarro = construtorChk(pneusCarro, true);
     
@@ -493,7 +497,7 @@ async function selecionarPlaca(placa, bypassTrava = false) {
         }
     }
 
-    let dados = window.frota[placa]; if (!dados) { Swal.fire("Atenção", "Veículo não encontrado!", "warning"); return; }
+    let dados = window.frota[placa]; if (!dados) { Swal.fire({ icon: "warning", title: "Veículo não encontrado", html: `A placa <b>${escHtml(placa)}</b> ainda não tem linha na aba <b>Veiculos</b> da planilha.<br><br>Toque em <b>Sincronizar Dados</b> no menu: o sistema cria a linha sozinho (Servidor v44 ou mais novo). Depois abra a placa de novo.` }); return; }
     document.getElementById('texto-placa-interna').innerText = placa; 
     
     window.isCavalo = CAVALOS.includes(placa.trim()); window.isTruck = TRUCKS.includes(placa.trim()); window.isToco = TOCOS.includes(placa.trim()); window.isCarro = CARROS.includes(placa.trim()); window.isEmpilhadeira = EMPILHADEIRAS.includes(placa.trim());
@@ -507,7 +511,7 @@ async function selecionarPlaca(placa, bypassTrava = false) {
         if(ctCaminhao) ctCaminhao.innerHTML = ""; if(chkCaminhao) chkCaminhao.innerHTML = ""; 
         if(ctCarreta) ctCarreta.innerHTML = ""; if(chkCarreta) chkCarreta.innerHTML = ""; 
     } else if (!window.isEmpilhadeira) { 
-        let tFicha = window.isToco ? htmlFichaToco : htmlFichaTruck; let tChk = window.isToco ? htmlChkToco : htmlChkTruck;
+        let p4 = PLACAS_4_PNEUS.includes(String(placa).trim()); let tFicha = p4 ? htmlFicha4 : (window.isToco ? htmlFichaToco : htmlFichaTruck); let tChk = p4 ? htmlChk4 : (window.isToco ? htmlChkToco : htmlChkTruck);
         if(ctCaminhao) ctCaminhao.innerHTML = tFicha; if(chkCaminhao) chkCaminhao.innerHTML = tChk; 
         if(ctCarreta) ctCarreta.innerHTML = htmlFichaCarreta; if(chkCarreta) chkCarreta.innerHTML = htmlChkCarreta; 
         if(ctCarro) ctCarro.innerHTML = ""; if(chkCarro) chkCarro.innerHTML = ""; 
@@ -846,12 +850,31 @@ function iniciarNovoChecklist() { let pl = document.getElementById('texto-placa-
 function cancelarChecklist() { escolherModulo('Checklist'); } 
 function mudarAbaChecklist(ps) { for(let i=1; i<=4; i++) { let pt = document.getElementById('passo-chk-'+i); if(pt) pt.style.display = 'none'; let tb = document.getElementById('tab-chk-'+i); if(tb) tb.classList.remove('ativo'); } let pA = document.getElementById('passo-chk-'+ps); if(pA) pA.style.display = 'block'; let tA = document.getElementById('tab-chk-'+ps); if(tA) tA.classList.add('ativo'); } 
 
+/* Passo 1 do checklist: tacógrafo, graxa e óleos vencidos ou perto de vencer → pede para atualizar ou confirmar */
+async function conferirVencimentosChecklist() {
+    let g = id => (document.getElementById(id) || {}).value || '';
+    let km = numKm(g('chk-km')), itens = [];
+    const add = (nome, venc, txt) => itens.push(`<li style="margin-bottom:6px;"><b style="color:${venc ? '#dc2626' : '#b45309'}">${venc ? 'VENCIDO' : 'Perto de vencer'}</b> · <b>${nome}</b><br><small>${txt}</small></li>`);
+    let dt = lerDataISO(g('chk-data-taco'));
+    if (dt) { let px = new Date(dt); px.setFullYear(px.getFullYear() + 2); let n = diasAte(px); if (n <= LIMITE_TACOGRAFO_DIAS) add('Aferição do tacógrafo', n < 0, `Última ${fmtData(dt)} · ${n < 0 ? 'venceu há ' + txtDias(-n) : 'vence em ' + txtDias(n)} (${fmtData(px)})`); }
+    let dg = lerDataISO(g('chk-data-graxa'));
+    if (dg) { let px = new Date(dg); px.setDate(px.getDate() + INTERVALO_GRAXA_DIAS); let n = diasAte(px); if (n <= LIMITE_GRAXA_DIAS) add('Engraxada', n < 0, `Última ${fmtData(dg)} · ${n < 0 ? 'venceu há ' + txtDias(-n) : 'vence em ' + txtDias(n)} (${fmtData(px)})`); }
+    [['chk-km-oleo', 'Troca do óleo do motor', LIMITE_OLEO_KM], ['chk-km-cambio', 'Troca do óleo do câmbio', LIMITE_CAMBIO_DIF_KM], ['chk-km-diferencial', 'Troca do óleo do diferencial', LIMITE_CAMBIO_DIF_KM]].forEach(([id, nome, lim]) => {
+        let prox = numKm(g(id)); if (!prox || !km) return; let f = prox - km;
+        if (f <= lim) add(nome, f <= 0, `KM atual ${fmtKm(km)} · próxima troca ${fmtKm(prox)} · ${f <= 0 ? 'passou ' + fmtKm(-f) + ' km' : 'faltam ' + fmtKm(f) + ' km'}`);
+    });
+    if (!itens.length) return true;
+    let r = await Swal.fire({ icon: 'warning', title: 'Confira antes de continuar', html: `<ul style="text-align:left; padding-left:18px; font-size:14px;">${itens.join('')}</ul><p style="font-size:13px; color:#6b7280;">Se já foi feito, <b>corrija a data/KM</b> nos campos. Se está certo assim, confirme: vira problema com plano de ação no final do checklist.</p>`,
+        showCancelButton: true, confirmButtonText: 'Está correto, continuar', cancelButtonText: 'Vou corrigir', confirmButtonColor: '#1a4d2e', cancelButtonColor: '#6b7280', reverseButtons: true });
+    return r.isConfirmed;
+}
 async function avancarPasso(px) { 
     let pA = px - 1; 
     if (pA === 1) { 
         if(window.isCavalo && !document.getElementById('chk-placa-carreta').value) { Swal.fire("Atenção", "Selecione a Placa da Carreta!", "warning"); return; } 
         if(!document.getElementById('chk-modelo').value || !document.getElementById('chk-motorista').value || !document.getElementById('chk-km').value) { Swal.fire("Atenção", "Preencha os campos obrigatórios!", "warning"); return; } 
         if (!(await confirmarKm(document.getElementById('chk-placa').value, document.getElementById('chk-km').value))) { document.getElementById('chk-km').focus(); return; }
+        if (!(await conferirVencimentosChecklist())) return;
         if(!window.isCavalo) { 
             if(!document.getElementById('chk-qtd-carrinhos').value || !document.getElementById('chk-qtd-cones').value || !document.getElementById('chk-qtd-calcos').value) { Swal.fire("Atenção", "Preencha a Quantidade de Carrinhos, Cones e Calços!", "warning"); return; } 
         } 
@@ -893,7 +916,7 @@ async function enviarChecklistCarro() {
     let hS = new Date().toISOString(); window.historicoChecklist.unshift({data: hS, placa: pl.placa}); registrarUltimoChecklistLocal(pl); 
     salvarCacheLocal();
 
-    Swal.fire("Blindado!", "Inspeção finalizada e armazenada no telemóvel!<br><br>O PDF será gerado na nuvem na próxima sincronização em 2º plano.", "success"); 
+    await exigirPlanoDoChecklist(pl.placa, "Inspeção finalizada e armazenada no telemóvel!<br><br>O PDF será gerado na nuvem na próxima sincronização em 2º plano."); 
     voltarParaPlacas();
     btn.innerHTML = "<i class='ph ph-floppy-disk'></i> Enviar Inspeção e PDF"; btn.disabled = false; 
 }
@@ -957,7 +980,7 @@ async function enviarChecklist() {
     window.historicoChecklist.unshift({data: new Date().toISOString(), placa: pl.placa}); registrarUltimoChecklistLocal(pl);
     salvarCacheLocal();
 
-    Swal.fire("Blindado!", "O checklist foi guardado com segurança no aparelho. O envio será feito automaticamente em plano de fundo.", "success"); 
+    await exigirPlanoDoChecklist(pl.placa, "O checklist foi guardado com segurança no aparelho. O envio será feito automaticamente em plano de fundo."); 
     voltarParaPlacas();
     
     btn.innerHTML = "<i class='ph ph-floppy-disk'></i> Enviar Checklist e Gerar PDF"; 
@@ -977,7 +1000,7 @@ async function enviarChecklistEmpilhadeira() {
     window.historicoChecklist.unshift({data: new Date().toISOString(), placa: pl.placa}); registrarUltimoChecklistLocal(pl);
     salvarCacheLocal();
 
-    Swal.fire("Blindado!", "Inspeção salva localmente!<br>Será sincronizada em 2º plano automaticamente.", "success"); 
+    await exigirPlanoDoChecklist(pl.placa, "Inspeção salva localmente!<br>Será sincronizada em 2º plano automaticamente."); 
     voltarParaPlacas();
     btn.innerHTML = "<i class='ph ph-floppy-disk'></i> Enviar Inspeção e PDF"; btn.disabled = false;
 }
@@ -2218,8 +2241,21 @@ function renderizarProblemas() {
 
 const PRAZO_SEM_DEF = 'Sem definição'; // ex.: motor quebrado aguardando peças (prazo indeterminado)
 /* Plano de ação da PLACA inteira: todos os problemas (da lista que está na tela) com a solução sugerida já preenchida */
-async function editarPlanoPlaca(placa) {
-    let its = problemasFiltrados(coletarProblemas()).filter(i => i.placa === placa);
+/* Depois de enviar o checklist: oferece o plano de ação dos problemas da placa ainda sem plano (ou reabertos). Se não quiser, ficam em Problemas Encontrados. */
+async function exigirPlanoDoChecklist(placa, msgOk) {
+    let pend = coletarProblemas().filter(i => i.placa === String(placa).toUpperCase() && i.aberto && (i.status === 'Sem plano' || i.status === 'Reaberto'));
+    if (pend.length) {
+        let q = await Swal.fire({ icon: 'info', title: `${pend.length} problema${pend.length > 1 ? 's' : ''} encontrado${pend.length > 1 ? 's' : ''}`, html: `O checklist foi salvo.<br><br>Quer definir agora o <b>plano de ação</b> dos problemas da placa <b>${escHtml(placa)}</b>? (a solução já vem sugerida)<br><br><small>Se deixar para depois, eles ficam em <b>Problemas Encontrados</b> como "Sem plano".</small>`,
+            showCancelButton: true, confirmButtonText: 'Fazer o plano agora', cancelButtonText: 'Deixar para depois', confirmButtonColor: '#1a4d2e', cancelButtonColor: '#6b7280', reverseButtons: true });
+        if (q.isConfirmed) await editarPlanoPlaca(placa, { itens: pend });
+        else mostrarToast("<i class='ph ph-warning-octagon'></i> Problemas enviados para Problemas Encontrados (sem plano)", "#b45309");
+        return;
+    }
+    Swal.fire("Blindado!", msgOk, "success");
+}
+async function editarPlanoPlaca(placa, opts) {
+    opts = opts || {};
+    let its = opts.itens || problemasFiltrados(coletarProblemas()).filter(i => i.placa === placa);
     if (!its.length) return;
     const peso = { Alta: 0, 'Média': 1, Baixa: 2 };
     its.sort((a, b) => peso[a.prioridade] - peso[b.prioridade]);
@@ -2245,10 +2281,10 @@ async function editarPlanoPlaca(placa) {
           <label class="swal-campo-label">Prazo</label><input id="pp-prazo-${n}" type="date" class="swal2-input swal-campo pp-prazo" value="${pl.data_prevista && !sd ? pl.data_prevista : prazoPadrao(i)}" ${sd ? 'disabled style="opacity:.4"' : ''}>
           <label style="display:flex; align-items:center; gap:8px; font-size:12px; margin:4px 0 0;"><input id="pp-sd-${n}" class="pp-semdef" type="checkbox" ${sd ? 'checked' : ''} onchange="let d=document.getElementById('pp-prazo-${n}'); d.disabled=this.checked; d.style.opacity=this.checked?'.4':'1';"> Sem definição (ex.: aguardando peças)</label>
         </div>`; }).join('')}
-      <p style="font-size:11px; color:#6b7280; margin:8px 0 0;">A solução já vem sugerida: ajuste o que precisar. Apague o texto de um item para não salvar o plano dele.</p>
+      <p style="font-size:11px; color:#6b7280; margin:8px 0 0;">${opts.obrigatorio ? 'A solução já vem sugerida: ajuste o que precisar. Todos os itens precisam de plano.' : 'A solução já vem sugerida: ajuste o que precisar. Apague o texto de um item para não salvar o plano dele.'}</p>
     </div>`;
     let r = await Swal.fire({
-        title: `${placa} · Plano de ação (${its.length})`, html, width: 640, showCancelButton: true, confirmButtonText: 'Salvar todos', cancelButtonText: 'Cancelar', confirmButtonColor: '#1a4d2e', focusConfirm: false,
+        title: `${placa} · Plano de ação (${its.length})`, html, width: 640, showCancelButton: !opts.obrigatorio, allowOutsideClick: !opts.obrigatorio, allowEscapeKey: !opts.obrigatorio, confirmButtonText: 'Salvar todos', cancelButtonText: 'Cancelar', confirmButtonColor: '#1a4d2e', focusConfirm: false,
         preConfirm: () => {
             let resp = document.getElementById('pp-resp').value.trim(), out = [];
             its.forEach((i, n) => {
@@ -2258,6 +2294,7 @@ async function editarPlanoPlaca(placa) {
                     data_prevista: sd ? PRAZO_SEM_DEF : document.getElementById('pp-prazo-' + n).value, status: document.getElementById('pp-st-' + n).value } });
             });
             if (!out.length) { Swal.showValidationMessage('Escreva ao menos um plano de ação'); return false; }
+            if (opts.obrigatorio && out.length < its.length) { Swal.showValidationMessage('Todos os problemas encontrados precisam de um plano de ação'); return false; }
             return out;
         }
     });
