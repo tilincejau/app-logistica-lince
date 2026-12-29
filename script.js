@@ -5,8 +5,8 @@
 
 const API_URL = "https://script.google.com/macros/s/AKfycbxHi49LtwY3FI5s0H9c7C-HebuQvUg7-CeHLuxiX35phkjagenPW9jlxm81qAM5YDyQ/exec";
 const APP_VERSAO = "2.1";
-const APP_BUILD = "v44";
-const SERVIDOR_MINIMO = "v41"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
+const APP_BUILD = "v45";
+const SERVIDOR_MINIMO = "v49"; // versão mínima do Apps Script que este app precisa // aparece no rodapé do menu // Versão atualizada para forçar a limpeza da cache nos celulares
 
 const CAVALOS = ['FEF7C02', 'GHE3E06', 'FYY7G32']; 
 const CARROS = ['CLW4E92', 'UGF2G86', 'FGX2A32'];
@@ -18,7 +18,7 @@ window.isCavalo = false; window.isTruck = false; window.isToco = false; window.i
 let urlDocAtual = ""; 
 window.frota = {}; 
 window.estoqueDiesel = 0; window.estoqueArla = 0; window.gastoMesGeral = 0;
-window.histAbast = { diesel: [], arla: [], cheg_diesel: [], cheg_arla: [] };
+window.histAbast = { diesel: [], arla: [], outros: [], cheg_diesel: [], cheg_arla: [] };
 window.documentos = {};
 window.apolices = [];
 window.operacao = {};
@@ -297,7 +297,7 @@ function atualizarVariaveisGlobais(res) {
     window.estoqueDiesel = res.estoque_diesel || 0;
     window.estoqueArla = res.estoque_arla || 0;
     window.gastoMesGeral = res.gasto_mes_geral || 0;
-    window.histAbast = res.hist_abast || { diesel: [], arla: [], cheg_diesel: [], cheg_arla: [] };
+    window.histAbast = res.hist_abast || { diesel: [], arla: [], outros: [], cheg_diesel: [], cheg_arla: [] };
     window.estoquePecas = res.estoque_pecas || [];
     window.listaMotoristas = res.motoristas || [];
     window.historicoChecklist = res.historico || [];
@@ -517,7 +517,7 @@ async function selecionarPlaca(placa, bypassTrava = false) {
         if(ctCarro) ctCarro.innerHTML = ""; if(chkCarro) chkCarro.innerHTML = ""; 
     } 
     document.querySelectorAll('.is-carreta').forEach(el => { el.style.display = window.isCavalo ? 'block' : 'none'; }); document.querySelectorAll('.esconder-carro').forEach(el => { el.style.display = (window.isCarro || window.isEmpilhadeira) ? 'none' : 'block'; }); document.querySelectorAll('.mostrar-carro').forEach(el => { el.style.display = window.isCarro ? 'block' : 'none'; }); document.querySelectorAll('.esconder-cavalo-chk').forEach(el => { el.style.display = (window.isCavalo || window.isEmpilhadeira) ? 'none' : 'block'; }); 
-    let selAbast = document.getElementById('tipo-abast'); let nomeComb = (window.isCarro || dados.avulso) ? "COMBUSTÍVEL" : "DIESEL"; selAbast.innerHTML = `<option value="DIESEL">Abastecer ${nomeComb}</option><option value="ARLA">Abastecer ARLA</option><option value="CHEGADA DE DIESEL">📥 Receber CHEGADA DE ${nomeComb}</option><option value="CHEGADA DE ARLA">📥 Receber CHEGADA DE ARLA</option>`; mudarFormAbast();
+    let selAbast = document.getElementById('tipo-abast'); let nomeComb = dados.avulso ? "COMBUSTÍVEL" : "DIESEL"; selAbast.innerHTML = `${window.isCarro ? '<option value="">Selecione o combustível...</option><option value="DIESEL">Abastecer DIESEL</option><option value="ALCOOL">Abastecer ÁLCOOL</option><option value="GASOLINA">Abastecer GASOLINA</option>' : `<option value="DIESEL">Abastecer ${nomeComb}</option>`}<option value="ARLA">Abastecer ARLA</option><option value="CHEGADA DE DIESEL">📥 Receber CHEGADA DE ${nomeComb}</option><option value="CHEGADA DE ARLA">📥 Receber CHEGADA DE ARLA</option>`; mudarFormAbast();
     let elTipo = document.getElementById('tipo-veiculo'); if(elTipo) elTipo.value = dados.tipo || ""; let elMotorista = document.getElementById('nome-motorista'); if(elMotorista) elMotorista.value = dados.motorista || ""; let formatNum = v => v ? String(v).replace(/[^0-9]/g, '') : ""; let elKm = document.getElementById('km-master'); if(elKm) elKm.value = formatNum(dados.km_atual); let elO = document.getElementById('km-proxima-troca'); if(elO) elO.value = formatNum(dados.km_oleo); let elCb = document.getElementById('km-proxima-cambio'); if(elCb) elCb.value = formatNum(dados.km_cambio); let elDf = document.getElementById('km-proxima-diferencial'); if(elDf) elDf.value = formatNum(dados.km_diferencial); let elT = document.getElementById('data-ultima-afericao'); if(elT) elT.value = dados.data_tacografo || ""; let elG = document.getElementById('data-engraxada'); if(elG) elG.value = dados.data_graxa || ""; let elCar = document.getElementById('qtd-carrinhos'); if(elCar) elCar.value = dados.qtd_carrinhos || 0; let elCon = document.getElementById('qtd-cones'); if(elCon) elCon.value = dados.qtd_cones || 0; let elCal = document.getElementById('qtd-calcos'); if(elCal) elCal.value = dados.qtd_calcos || 0; let elExt = document.getElementById('data-extintor-ficha'); if(elExt) elExt.value = dados.data_extintor || ""; urlDocAtual = dados.link_documento || ""; 
     let abData = dados.abast_atual || {km_ant: 0, km_atual: 0, litros: 0};
     document.getElementById('abast-km-ant').value = abData.km_ant; document.getElementById('abast-km-atual').value = abData.km_atual; document.getElementById('abast-litros').value = abData.litros;
@@ -615,8 +615,16 @@ function preencherDataHoraAbast() { let n = new Date(); let hL = new Date(n.getT
 
 let abastPendente = null;
 
+/* Combustíveis: DIESEL sai do tanque da empresa; ALCOOL e GASOLINA (utilitários) são de posto e não mexem no tanque */
+const NOME_COMB = { ALCOOL: 'ÁLCOOL', GASOLINA: 'GASOLINA' };
+function dieselDe(v) { return v ? Math.max(0, (v.litros || 0) - (v.alcool || 0) - (v.gasolina || 0)) : 0; } // litros = todos os combustíveis somados
+function combPrincipal(v) { let d = dieselDe(v), a = (v && v.alcool) || 0, g = (v && v.gasolina) || 0; return a > d && a >= g ? 'ALCOOL' : (g > d ? 'GASOLINA' : 'DIESEL'); }
+// "Álcool 40 · Gasolina 30" (vazio quando o veículo só usou diesel)
+function detalheComb(v) { if (!v || !(v.alcool || v.gasolina)) return ''; return [['Diesel', dieselDe(v)], ['Álcool', v.alcool], ['Gasolina', v.gasolina]].filter(c => c[1] > 0).map(c => `${c[0]} ${fmtKm(c[1])}`).join(' · '); }
+
 async function salvarAbastecimentoNuvem() { 
     let t = document.getElementById('tipo-abast').value; 
+    if (!t) { Swal.fire("Atenção", "Selecione o combustível: diesel, álcool ou gasolina!", "warning"); return; } 
     let pl = document.getElementById('texto-placa-interna').innerText; 
     let p = { acao: "salvar_abastecimento", usuario: window.usuarioLogado, tipo: t, placa: t.includes("CHEGADA") ? "ESTOQUE" : pl }; 
     
@@ -642,7 +650,7 @@ async function salvarAbastecimentoNuvem() {
     
     abastPendente = p;
     document.getElementById('conf-abast-placa').innerText = p.placa;
-    document.getElementById('conf-abast-tipo').innerText = p.tipo;
+    document.getElementById('conf-abast-tipo').innerText = NOME_COMB[p.tipo] || p.tipo;
     document.getElementById('conf-abast-litros').innerText = p.litros + " L";
     document.getElementById('conf-abast-km').innerText = p.km ? p.km : "N/A";
     document.getElementById('conf-abast-mot').innerText = p.motorista ? p.motorista : "N/A";
@@ -667,13 +675,17 @@ async function confirmarEEnviarAbastecimento() {
     
     if (!t.includes("CHEGADA")) { 
         window.frota[pl].km_atual = p.km; document.getElementById('km-master').value = p.km; document.getElementById('aviso-ultimo-km').innerText = p.km; 
-        if(t === "DIESEL" || t === "COMBUSTÍVEL") { 
+        if(t === "DIESEL" || t === "COMBUSTÍVEL" || NOME_COMB[t]) { 
             window.frota[pl].abast_atual.km_ant = window.frota[pl].abast_atual.km_atual; window.frota[pl].abast_atual.km_atual = p.km; window.frota[pl].abast_atual.litros = p.litros; 
             document.getElementById('abast-km-ant').value = window.frota[pl].abast_atual.km_ant; document.getElementById('abast-km-atual').value = window.frota[pl].abast_atual.km_atual; document.getElementById('abast-litros').value = window.frota[pl].abast_atual.litros; 
             calcularAbastecimento(); atualizarKMGeral(); 
             window.frota[pl].gasto_mes = (window.frota[pl].gasto_mes || 0) + p.litros; document.getElementById('abast-gasto-mes').innerText = window.frota[pl].gasto_mes + " L"; 
-            window.estoqueDiesel -= p.litros; window.gastoMesGeral += p.litros; 
-            window.histAbast.diesel.unshift(newItem); window.histAbast.diesel = window.histAbast.diesel.slice(0, 24); 
+            if (NOME_COMB[t]) { // álcool/gasolina: não sai do tanque de diesel
+                newItem.comb = t; window.histAbast.outros = [newItem].concat(window.histAbast.outros || []).slice(0, 24); 
+            } else { 
+                window.estoqueDiesel -= p.litros; window.gastoMesGeral += p.litros; 
+                window.histAbast.diesel.unshift(newItem); window.histAbast.diesel = window.histAbast.diesel.slice(0, 24); 
+            } 
         } 
         if(t === "ARLA") { window.estoqueArla -= p.litros; window.histAbast.arla.unshift(newItem); window.histAbast.arla = window.histAbast.arla.slice(0, 24); } 
     } else { 
@@ -691,10 +703,11 @@ function renderizarHistoricoAbast() {
         return lista.map(i => {
             let btnEdit = (i.usuario === window.usuarioLogado && i.id_transacao && !isChegada) ? 
                 `<span style="cursor:pointer; font-size:14px; margin-left:8px; background:#e5e7eb; padding:2px 5px; border-radius:5px;" onclick="abrirModalEditAbast('${i.id_transacao}', '${i.placa}', '${i.litros}', '${i.km}')"><i class='ph ph-pencil-simple'></i> Edit</span>` : "";
-            return `<div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid #eee; font-size:12px;"><span><i class="ph ph-calendar-blank"></i> ${i.data} ${isChegada ? '' : `- <b>${i.placa}</b>`} ${btnEdit}</span><span style="font-weight:bold; color:${isChegada ? '#1a4d2e' : '#b30000'};">${isChegada ? '+' : '-'} ${i.litros} L</span></div>`;
+            return `<div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid #eee; font-size:12px;"><span><i class="ph ph-calendar-blank"></i> ${i.data} ${isChegada ? '' : `- <b>${i.placa}</b>`}${NOME_COMB[i.comb] ? ` · ${NOME_COMB[i.comb]}` : ''} ${btnEdit}</span><span style="font-weight:bold; white-space:nowrap; color:${isChegada ? '#1a4d2e' : '#b30000'};">${isChegada ? '+' : '-'} ${i.litros} L</span></div>`;
         }).join(''); 
     }; 
     let eD = document.getElementById('hist-abast-diesel'); if(eD) eD.innerHTML = construtorHTML(window.histAbast.diesel, false); 
+    let eO = document.getElementById('hist-abast-outros'); if(eO) eO.innerHTML = construtorHTML(window.histAbast.outros, false); 
     let eA = document.getElementById('hist-abast-arla'); if(eA) eA.innerHTML = construtorHTML(window.histAbast.arla, false); 
     let eCD = document.getElementById('hist-cheg-diesel'); if(eCD) eCD.innerHTML = construtorHTML(window.histAbast.cheg_diesel, true); 
     let eCA = document.getElementById('hist-cheg-arla'); if(eCA) eCA.innerHTML = construtorHTML(window.histAbast.cheg_arla, true); 
@@ -718,7 +731,7 @@ async function salvarEdicaoAbast() {
     let p = { acao: "editar_abastecimento", id_transacao: editAbastId, litros: nLitros, km: nKm, usuario: window.usuarioLogado };
     if (!(await adicionarNaFila(p))) return;
     
-    window.histAbast.diesel.concat(window.histAbast.arla || []).forEach(h => { if(h.id_transacao === editAbastId) { h.litros = nLitros; h.km = nKm; } });
+    window.histAbast.diesel.concat(window.histAbast.arla || [], window.histAbast.outros || []).forEach(h => { if(h.id_transacao === editAbastId) { h.litros = nLitros; h.km = nKm; } });
     renderizarHistoricoAbast(); salvarCacheLocal();
     Swal.fire("Sucesso", "Edição salva! Será enviada na próxima sincronização.", "success");
     fecharModalEditAbast();
@@ -1581,9 +1594,9 @@ function renderizarConsumoMesFicha(placa) {
       <div class="linha-info"><span class="info-label" style="margin:0;">Média de ${nomeMes(a.m)}:</span><b style="font-size:17px; color:var(--primary-color);">${a.md ? fmtKmL(a.md) + ' km/L' : '—'}</b></div>
       ${carro || emp ? '' : `<div class="linha-info"><span class="info-label" style="margin:0;">Arla no mês:</span><b>${a.v.arla ? fmtKm(a.v.arla) + ' L' : '—'}${a.pct ? ` <span style="${corPct(a.pct)}">(${a.pct.toFixed(1).replace('.', ',')}% do diesel)</span>` : ''}</b></div>`}
       <table class="tabela-consumo" style="margin-top:10px;"><thead><tr><th>Mês</th><th class="num">KM</th><th class="num">${carro ? 'Litros' : 'Diesel'}</th><th class="num">km/L</th>${carro || emp ? '' : '<th class="num">Arla</th><th class="num">% Arla</th>'}</tr></thead><tbody>
-      ${lin.map(x => `<tr><td><b>${NOMES_MES[+x.m.slice(5) - 1].slice(0, 3)}/${x.m.slice(2, 4)}</b></td><td class="num">${x.v.km ? fmtKm(x.v.km) : '—'}</td><td class="num">${x.v.litros ? fmtKm(x.v.litros) : '—'}</td><td class="num"><b>${fmtKmL(x.md)}</b></td>${carro || emp ? '' : `<td class="num">${x.v.arla ? fmtKm(x.v.arla) : '—'}</td><td class="num" style="${corPct(x.pct)}">${x.pct ? x.pct.toFixed(1).replace('.', ',') + '%' : '—'}</td>`}</tr>`).join('')}
+      ${lin.map(x => `<tr><td><b>${NOMES_MES[+x.m.slice(5) - 1].slice(0, 3)}/${x.m.slice(2, 4)}</b></td><td class="num">${x.v.km ? fmtKm(x.v.km) : '—'}</td><td class="num">${x.v.litros ? fmtKm(x.v.litros) : '—'}${detalheComb(x.v) ? `<small style="white-space:normal;">${detalheComb(x.v)}</small>` : ''}</td><td class="num"><b>${fmtKmL(x.md)}</b></td>${carro || emp ? '' : `<td class="num">${x.v.arla ? fmtKm(x.v.arla) : '—'}</td><td class="num" style="${corPct(x.pct)}">${x.pct ? x.pct.toFixed(1).replace('.', ',') + '%' : '—'}</td>`}</tr>`).join('')}
       </tbody></table>
-      <p class="nota-gerente">Média do mês = (último KM do mês − último KM do mês anterior) ÷ litros de diesel do mês.${carro || emp ? '' : ' Arla: o normal é de 3% a 6% do diesel; fora disso (em vermelho) vale verificar dosagem, vazamento ou lançamento errado.'}</p>`;
+      <p class="nota-gerente">Média do mês = (último KM do mês − último KM do mês anterior) ÷ litros de ${carro ? 'combustível' : 'diesel'} do mês.${carro || emp ? '' : ' Arla: o normal é de 3% a 6% do diesel; fora disso (em vermelho) vale verificar dosagem, vazamento ou lançamento errado.'}</p>`;
 }
 
 /* Painel: entrega x puxada */
@@ -1600,13 +1613,13 @@ function operacaoDe(p) {
 function kmRodado(v) { if (!v) return 0; if (v.kmf !== undefined) return Math.max(0, (v.kmf || 0) - (v.kmi || 0)); return v.km || 0; }
 function mediaVeiculo(v) { if (!v) return 0; if (v.kmf !== undefined) { let k = kmRodado(v); return k && v.litros ? k / v.litros : 0; } return v.lp ? v.km / v.lp : 0; }
 function somaOperacao(X, op) {
-    let r = { litros: 0, arla: 0, km: 0, lm: 0, placas: [] };
+    let r = { litros: 0, alcool: 0, gasolina: 0, arla: 0, km: 0, lm: 0, placas: [] };
     Object.entries((X && X.veiculos) || {}).forEach(([p, v]) => {
         if (operacaoDe(p) !== op || !(v.litros || v.arla)) return;
-        r.placas.push(p); r.litros += v.litros || 0; r.arla += v.arla || 0;
+        r.placas.push(p); r.litros += v.litros || 0; r.alcool += v.alcool || 0; r.gasolina += v.gasolina || 0; r.arla += v.arla || 0;
         let k = kmRodado(v); if (k > 0) { r.km += k; r.lm += v.kmf !== undefined ? (v.litros || 0) : (v.lp || 0); }
     });
-    r.media = r.lm ? r.km / r.lm : 0; r.pct = r.litros && r.arla ? r.arla / r.litros * 100 : 0; r.placas.sort();
+    r.media = r.lm ? r.km / r.lm : 0; r.diesel = dieselDe(r); r.pct = r.diesel && r.arla ? r.arla / r.diesel * 100 : 0; r.placas.sort();
     return r;
 }
 let buscaPlacaGerente = '';
@@ -1687,9 +1700,9 @@ function calcPainel(selPedido, filtro) {
         let v = D.veiculos[p] || {}, va = A.veiculos[p] || {};
         let media = mediaVeiculo(v), mediaA = mediaVeiculo(va);
         let nd = x => x.nd !== undefined ? x.nd : (x.n || 0);
-        let comparavel = nd(v) >= 3 && nd(va) >= 3;
+        let comparavel = nd(v) >= 3 && nd(va) >= 3 && combPrincipal(v) === combPrincipal(va); // trocou de combustível: não compara
         let queda = comparavel && media && mediaA ? (media - mediaA) / mediaA : 0;
-        return { placa: p, grupo: doGrupo(p), tipo: (window.frota[p] || {}).tipo || ((window.operacao || {})[p] ? 'Uso: ' + window.operacao[p] : ''), media, mediaAnt: comparavel ? mediaA : 0, km: kmRodado(v), litros: v.litros || 0, arla: v.arla || 0, queda };
+        return { placa: p, grupo: doGrupo(p), tipo: (window.frota[p] || {}).tipo || ((window.operacao || {})[p] ? 'Uso: ' + window.operacao[p] : ''), media, mediaAnt: comparavel ? mediaA : 0, km: kmRodado(v), litros: v.litros || 0, alcool: v.alcool || 0, gasolina: v.gasolina || 0, arla: v.arla || 0, queda };
     }).filter(l => (filtro === 'todos' || l.grupo === filtro) && (l.litros || l.km))
       .sort((a, b) => ((a.queda <= -0.2) === (b.queda <= -0.2) ? 0 : (a.queda <= -0.2 ? -1 : 1)) || (b.litros - a.litros));
     // Motoristas (km/L com pelo menos 3 abastecimentos no mês)
@@ -1720,7 +1733,7 @@ function renderizarPainelGerente() {
     let tabela = linhas.length ? `<table class="tabela-consumo" id="tabela-consumo-gerente"><thead><tr><th>Veículo</th><th class="num">km/L</th><th class="num">Litros</th><th class="num">KM</th></tr></thead><tbody>${linhas.map(l => `
         <tr data-placa="${escHtml(l.placa)}" class="${l.queda <= -0.2 ? 'alerta-consumo' : ''}"><td><b>${escHtml(l.placa)}</b><small>${escHtml(l.tipo)}</small></td>
         <td class="num"><b>${fmtKmL(l.media)}</b><small>${variacao(l.media, l.mediaAnt, false)}</small></td>
-        <td class="num">${fmtKm(l.litros)}${l.arla ? `<small>+${fmtKm(l.arla)} Arla</small>` : ''}</td>
+        <td class="num">${fmtKm(l.litros)}${detalheComb(l) ? `<small style="white-space:normal;">${detalheComb(l)}</small>` : ''}${l.arla ? `<small>+${fmtKm(l.arla)} Arla</small>` : ''}</td>
         <td class="num">${l.km ? fmtKm(l.km) : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="lista-alertas-vazia">Nenhum abastecimento neste mês.</p>';
 
     let tabMot = mots.length ? gruposMot.filter(g => mots.some(m => m.grupo === g)).map(g => { let l = mots.filter(m => m.grupo === g); return `<p class="grupo-imp" style="margin-top:10px;">${NOME_GRUPO[g]} · média ${fmtKmL(medGrupo[g])} km/L</p><table class="tabela-consumo"><thead><tr><th>Motorista</th><th class="num">km/L</th><th class="num">KM</th><th class="num">Litros</th></tr></thead><tbody>${l.map((m, i) => `
@@ -1733,9 +1746,10 @@ function renderizarPainelGerente() {
       ${['entrega', 'puxada'].map(op => { let o = somaOperacao(D, op), oa = somaOperacao(A, op); return `<div class="bloco-op">
         <div class="bloco-op-nome"><i class="ph ${op === 'entrega' ? 'ph-truck' : 'ph-path'}"></i> ${op === 'entrega' ? 'Entrega' : 'Puxada'} <small>${o.placas.length} placa${o.placas.length === 1 ? '' : 's'} abasteceram · KM rodado ${fmtKm(o.km)} · quem entra: aba <b>Operacao</b> da planilha</small></div>
         <div class="kpis">
-          <div class="kpi"><small>Diesel</small><b>${fmtKm(o.litros)} L</b>${variacao(o.litros, oa.litros, true)}</div>
+          <div class="kpi"><small>Diesel</small><b>${fmtKm(o.diesel)} L</b>${variacao(o.diesel, oa.diesel, true)}</div>
           <div class="kpi"><small>Arla</small><b>${fmtKm(o.arla)} L</b>${o.pct ? `<span class="var neutro">${o.pct.toFixed(1).replace('.', ',')}% do diesel</span>` : variacao(o.arla, oa.arla, true)}</div>
           <div class="kpi"><small>Média</small><b>${fmtKmL(o.media)}</b>${variacao(o.media, oa.media, false)}</div>
+          ${[['Álcool', 'alcool'], ['Gasolina', 'gasolina']].filter(c => o[c[1]] || oa[c[1]]).map(c => `<div class="kpi"><small>${c[0]}</small><b>${fmtKm(o[c[1]])} L</b>${variacao(o[c[1]], oa[c[1]], true)}</div>`).join('')}
         </div>${o.placas.length ? `<details class="seg-det" style="margin:0 2px 8px;"><summary>Ver placas</summary><div>${o.placas.join(', ')}</div></details>` : ''}</div>`; }).join('')}
       ${ehAtual ? `<div class="kpis">
         <div class="kpi"><small>Tanque diesel</small><b>${fmtKm(window.estoqueDiesel || 0)} L</b><span class="var ${diasTanque && diasTanque < 7 ? 'sobe-ruim' : 'neutro'}">${diasTanque ? '≈ ' + diasTanque + ' dias' : '&nbsp;'}</span></div>
@@ -1767,7 +1781,7 @@ function renderizarPainelGerente() {
         <input type="search" class="input-campo" placeholder="Buscar placa..." value="${escHtml(buscaPlacaGerente)}" oninput="filtrarPlacaGerente(this.value)" style="margin:0 0 10px;">
         ${tabela}
         <p class="lista-alertas-vazia" id="busca-placa-vazio" style="display:none;">Nenhuma placa encontrada.</p>
-        <p class="nota-gerente">Comparado com ${nomeMes(ant)}. KM rodado = último KM do mês − último KM do mês anterior; km/L = KM rodado ÷ litros de diesel do mês. Linhas em vermelho: média caiu 20% ou mais (só compara quando há 3+ abastecimentos em cada mês). Saltos acima de 3.000 km são ignorados.</p>
+        <p class="nota-gerente">Comparado com ${nomeMes(ant)}. KM rodado = último KM do mês − último KM do mês anterior; km/L = KM rodado ÷ litros de combustível do mês. Linhas em vermelho: média caiu 20% ou mais (só compara quando há 3+ abastecimentos em cada mês e o combustível principal é o mesmo). Saltos acima de 3.000 km são ignorados.</p>
       </div>
       <div class="card">
         <h3 class="card-titulo"><i class="ph ph-identification-card"></i> Licenciamento e IPVA</h3>
